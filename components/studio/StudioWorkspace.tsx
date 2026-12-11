@@ -629,8 +629,8 @@ export function StudioWorkspace({
                 <span className="block text-[11px] text-[#5c5c64]">
                   {withColors
                     ? targetFaces > 50000
-                      ? "Painted on the GPU, then mapped onto every face (+~2 min)"
-                      : "Painted on the GPU as a 2K texture (+~2 min)"
+                      ? "Painted on the GPU, your photo placed on the front (+~2 min)"
+                      : "Painted on the GPU, your photo placed on the front (+~2 min)"
                     : "Shape only, faster"}
                 </span>
               </span>
