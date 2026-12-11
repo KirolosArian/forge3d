@@ -8,6 +8,7 @@ import {
 import { listJobRecords, saveJobRecord } from "@/lib/store";
 
 const ALLOWED_FORMATS: GenerationFormat[] = ["glb", "obj", "stl"];
+const ALLOWED_CLEANUP = ["raw", "clean", "smooth", "remesh"];
 
 export async function GET() {
   return NextResponse.json({
@@ -22,6 +23,8 @@ export async function POST(request: NextRequest) {
     imageName?: string;
     format?: string;
     targetFaces?: number;
+    texture?: boolean;
+    cleanup?: string;
   };
 
   try {
@@ -55,6 +58,8 @@ export async function POST(request: NextRequest) {
     imageName,
     format,
     targetFaces: body.targetFaces,
+    texture: body.texture !== false,
+    cleanup: ALLOWED_CLEANUP.includes(body.cleanup as string) ? body.cleanup : "clean",
   });
 
   if (!result.engineConfigured) {

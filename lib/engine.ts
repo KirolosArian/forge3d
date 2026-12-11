@@ -14,6 +14,10 @@ export interface SubmitImageTo3DInput {
   imageName: string;
   format: GenerationFormat;
   targetFaces?: number;
+  /** Paint colours on the GPU (default true). */
+  texture?: boolean;
+  /** Surface clean-up preset: raw | clean | smooth | remesh (default clean). */
+  cleanup?: string;
 }
 
 export interface EngineSubmitResult {
@@ -36,6 +40,8 @@ export interface EnginePollResult {
     preview?: string;
   };
   faces?: number;
+  /** Whether colours were actually applied (false if skipped or unavailable). */
+  textured?: boolean;
   error?: string;
 }
 
@@ -82,6 +88,8 @@ export async function submitImageTo3DJob(
         filename: input.imageName,
         output_format: input.format,
         target_faces: input.targetFaces ?? 30000,
+        texture: input.texture !== false,
+        cleanup: input.cleanup ?? "clean",
       }),
       cache: "no-store",
     });
@@ -174,6 +182,7 @@ export async function pollImageTo3DJob(
       stl_url?: string;
       preview_url?: string;
       faces?: number;
+      textured?: boolean;
       error?: string;
     };
 
@@ -201,6 +210,7 @@ export async function pollImageTo3DJob(
             }
           : undefined,
       faces: typeof data.faces === "number" ? data.faces : undefined,
+      textured: typeof data.textured === "boolean" ? data.textured : undefined,
       error: data.error,
     };
   } catch (err) {

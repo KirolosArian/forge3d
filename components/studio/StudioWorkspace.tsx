@@ -36,10 +36,14 @@ import {
 import { RigAnimateWorkspace } from "@/components/studio/RigAnimateWorkspace";
 import { AnimatedNumber } from "@/components/effects/AnimatedText";
 
-const DISABLED_TOOLS = [
-  { id: "text", label: "Text to 3D" },
-  { id: "texture", label: "Texturing" },
-  { id: "remesh", label: "Remesh" },
+const DISABLED_TOOLS = [{ id: "text", label: "Text to 3D" }];
+
+type SurfaceCleanup = "raw" | "clean" | "smooth" | "remesh";
+const SURFACE_OPTIONS: { value: SurfaceCleanup; label: string; hint: string }[] = [
+  { value: "clean", label: "Clean", hint: "Removes floating bits and broken edges" },
+  { value: "smooth", label: "Smooth", hint: "Clean + light smoothing for jagged surfaces" },
+  { value: "remesh", label: "Even remesh", hint: "Clean + evenly sized triangles (slower)" },
+  { value: "raw", label: "Raw", hint: "Exactly what the model produced" },
 ];
 
 type StudioStage = "idle" | "assembling" | "viewer" | "rig_animate";
@@ -65,6 +69,8 @@ export function StudioWorkspace({
   );
   const [format, setFormat] = useState<GenerationFormat>("glb");
   const [targetFaces, setTargetFaces] = useState<number>(30000);
+  const [withColors, setWithColors] = useState<boolean>(true);
+  const [cleanup, setCleanup] = useState<SurfaceCleanup>("clean");
 
   const [engineConfigured, setEngineConfigured] = useState<boolean | null>(null);
   const [stage, setStage] = useState<StudioStage>("idle");
@@ -238,6 +244,8 @@ export function StudioWorkspace({
           imageName: imageName || "reference.png",
           format,
           targetFaces,
+          texture: withColors,
+          cleanup,
         }),
       });
 
@@ -506,12 +514,13 @@ export function StudioWorkspace({
                 onClick={() => setStage("rig_animate")}
                 className="flex items-center justify-between rounded-xl border border-white/[0.14] bg-white/[0.06] px-2.5 py-2 text-[11px] font-medium text-white transition hover:border-white/30 hover:bg-white/[0.12]"
               >
-                <span className="truncate">Rigging</span>
+                <span className="truncate">Rig &amp; Animate</span>
                 <Bone className="h-3 w-3 shrink-0 text-indigo-300" />
               </button>
             </div>
             <p className="mt-1.5 text-[11px] text-[#5c5c64]">
-              Text to 3D, Texturing and Remesh are coming soon.
+              Text to 3D and automatic rigging are coming soon. Animation,
+              effects and sound already work on any model.
             </p>
           </div>
 
@@ -592,6 +601,53 @@ export function StudioWorkspace({
                   />
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={withColors}
+              onClick={() => setWithColors((v) => !v)}
+              className="flex items-center justify-between rounded-xl border border-white/[0.1] bg-[#0a0a0c] px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60"
+            >
+              <span>
+                <span className="block text-xs font-medium text-white">Colors</span>
+                <span className="block text-[11px] text-[#5c5c64]">
+                  {withColors
+                    ? targetFaces > 50000
+                      ? "Painted on the GPU, then mapped onto every face (+~2 min)"
+                      : "Painted on the GPU as a 2K texture (+~2 min)"
+                    : "Shape only, faster"}
+                </span>
+              </span>
+              <span
+                className={`relative h-5 w-9 shrink-0 rounded-full transition ${withColors ? "bg-emerald-500" : "bg-white/15"}`}
+              >
+                <span
+                  className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${withColors ? "left-[18px]" : "left-0.5"}`}
+                />
+              </span>
+            </button>
+            <div>
+              <label className="mb-1 block text-[11px] text-[#8a8a93]">
+                Surface
+              </label>
+              <select
+                value={cleanup}
+                onChange={(e) => setCleanup(e.target.value as SurfaceCleanup)}
+                className="w-full rounded-xl border border-white/[0.1] bg-[#0a0a0c] px-3 py-2 text-xs text-white outline-none"
+              >
+                {SURFACE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-[#5c5c64]">
+                {SURFACE_OPTIONS.find((o) => o.value === cleanup)?.hint}
+              </p>
             </div>
           </div>
 
