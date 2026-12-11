@@ -38,6 +38,18 @@ import { AnimatedNumber } from "@/components/effects/AnimatedText";
 
 const DISABLED_TOOLS = [{ id: "text", label: "Text to 3D" }];
 
+/** Showcase examples are plain URLs; the engine needs the image bytes. */
+async function toDataUrl(src: string): Promise<string> {
+  if (src.startsWith("data:")) return src;
+  const blob = await (await fetch(src)).blob();
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 type SurfaceCleanup = "raw" | "clean" | "smooth" | "remesh";
 const SURFACE_OPTIONS: { value: SurfaceCleanup; label: string; hint: string }[] = [
   { value: "clean", label: "Clean", hint: "Removes floating bits and broken edges" },
@@ -240,7 +252,7 @@ export function StudioWorkspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          imageDataUrl: imageUrl,
+          imageDataUrl: await toDataUrl(imageUrl),
           imageName: imageName || "reference.png",
           format,
           targetFaces,
