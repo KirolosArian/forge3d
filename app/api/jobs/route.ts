@@ -88,8 +88,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Use the engine's own job id as the public id: on serverless hosts (Vercel)
+  // the in-memory store is not shared between requests, so polling must work
+  // without looking anything up.
   const record = saveJobRecord({
-    id: jobId,
+    id: result.remoteJobId || jobId,
     remoteJobId: result.remoteJobId,
     imageName,
     format,
