@@ -22,6 +22,11 @@ interface ModelViewer3DProps {
   showGrid: boolean;
   resetSignal: number;
   onGeometryReady?: (geometry: THREE.BufferGeometry | null, polyCount: number) => void;
+  /** Bytes received so far while the GLB downloads (total is 0 when the server sends no size). */
+  onLoadProgress?: (loaded: number, total: number) => void;
+  onLoadError?: (message: string) => void;
+  /** Change this number to download the same GLB again after a failure. */
+  reloadSignal?: number;
 }
 
 /**
@@ -184,6 +189,9 @@ function MeshStage({
   autoRotate,
   reducedMotion,
   onGeometryReady,
+  onLoadProgress,
+  onLoadError,
+  reloadSignal = 0,
 }: {
   glbUrl?: string | null;
   sourceImageUrl?: string | null;
@@ -191,6 +199,11 @@ function MeshStage({
   autoRotate: boolean;
   reducedMotion: boolean;
   onGeometryReady?: (geometry: THREE.BufferGeometry | null, polyCount: number) => void;
+  /** Bytes received so far while the GLB downloads (total is 0 when the server sends no size). */
+  onLoadProgress?: (loaded: number, total: number) => void;
+  onLoadError?: (message: string) => void;
+  /** Change this number to download the same GLB again after a failure. */
+  reloadSignal?: number;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const [loadedAsset, setLoadedAsset] = useState<{
@@ -243,6 +256,14 @@ function MeshStage({
     };
   }, [sourceImageUrl]);
 
+  // callbacks in refs, so a parent re-render never restarts a download in progress
+  const progressCb = useRef(onLoadProgress);
+  const errorCb = useRef(onLoadError);
+  useEffect(() => {
+    progressCb.current = onLoadProgress;
+    errorCb.current = onLoadError;
+  });
+
   // Load real GLB if provided by Modal engine
   useEffect(() => {
     if (!glbUrl) return;
@@ -278,15 +299,19 @@ function MeshStage({
         setLoadedAsset({ url: glbUrl, scene: root });
         onGeometryReady?.(firstGeo, Math.round(tris));
       },
-      undefined,
-      () => {
-        if (!cancelled) setLoadedAsset(null);
+      (ev) => {
+        if (!cancelled) progressCb.current?.(ev.loaded, ev.lengthComputable ? ev.total : 0);
+      },
+      (err) => {
+        if (cancelled) return;
+        setLoadedAsset(null);
+        errorCb.current?.(err instanceof Error ? err.message : "the model file could not be downloaded");
       }
     );
     return () => {
       cancelled = true;
     };
-  }, [glbUrl, onGeometryReady]);
+  }, [glbUrl, onGeometryReady, reloadSignal]);
 
   const loadedScene =
     glbUrl && loadedAsset?.url === glbUrl ? loadedAsset.scene : null;
@@ -381,6 +406,9 @@ export function ModelViewer3D({
   showGrid,
   resetSignal,
   onGeometryReady,
+  onLoadProgress,
+  onLoadError,
+  reloadSignal,
 }: ModelViewer3DProps) {
   const reducedMotion = useReducedMotion();
   const { tier } = useDeviceTier();
@@ -414,6 +442,9 @@ export function ModelViewer3D({
         autoRotate={autoRotate}
         reducedMotion={reducedMotion}
         onGeometryReady={onGeometryReady}
+        onLoadProgress={onLoadProgress}
+        onLoadError={onLoadError}
+        reloadSignal={reloadSignal}
       />
       {showGrid && (
         <Grid

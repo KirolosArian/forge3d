@@ -91,6 +91,15 @@ export function StudioWorkspace({
   // and creeps forward between server polls so the bar never looks frozen).
   const [shownProgress, setShownProgress] = useState<number>(0);
   const [modelLoading, setModelLoading] = useState<boolean>(false);
+  // GLB download progress shown under the spinner (bytes; total 0 = size unknown)
+  const [glbBytes, setGlbBytes] = useState<{ loaded: number; total: number; at: number }>({
+    loaded: 0,
+    total: 0,
+    at: 0,
+  });
+  const [glbLoadError, setGlbLoadError] = useState<string | null>(null);
+  const [glbReload, setGlbReload] = useState<number>(0);
+  const [clock, setClock] = useState<number>(0);
   const [statusLabel, setStatusLabel] = useState<string>("Ready for input");
   const [engineError, setEngineError] = useState<string | null>(null);
   const [isSimulationMode, setIsSimulationMode] = useState<boolean>(false);
@@ -318,6 +327,8 @@ export function StudioWorkspace({
             setRemoteUrls(poll.modelUrls || null);
             realFacesRef.current = typeof poll.faces === "number" ? poll.faces : null;
             if (realFacesRef.current) setPolyCount(realFacesRef.current);
+            setGlbBytes({ loaded: 0, total: 0, at: Date.now() });
+            setGlbLoadError(null);
             setModelLoading(true);
             setGlbUrl(poll.modelUrls?.glb || null); // full model, no reduced preview
             setStatusLabel("3D Model ready");
@@ -373,6 +384,26 @@ export function StudioWorkspace({
 
     requestAnimationFrame(tick);
   };
+
+  const handleLoadProgress = useCallback((loaded: number, total: number) => {
+    setGlbBytes({ loaded, total, at: Date.now() });
+  }, []);
+  const handleLoadError = useCallback((message: string) => {
+    setModelLoading(false);
+    setGlbLoadError(message);
+  }, []);
+  const retryGlbDownload = () => {
+    setGlbLoadError(null);
+    setGlbBytes({ loaded: 0, total: 0, at: Date.now() });
+    setModelLoading(true);
+    setGlbReload((n) => n + 1);
+  };
+  // tick once a second while downloading, to notice a stalled connection
+  useEffect(() => {
+    if (!modelLoading) return;
+    const t = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [modelLoading]);
 
   const handleGeometryReady = useCallback(
     (geo: THREE.BufferGeometry | null, tris: number) => {
@@ -778,12 +809,61 @@ export function StudioWorkspace({
                 showGrid={showGrid}
                 resetSignal={resetSignal}
                 onGeometryReady={handleGeometryReady}
+                onLoadProgress={handleLoadProgress}
+                onLoadError={handleLoadError}
+                reloadSignal={glbReload}
               />
             )}
-            {stage === "viewer" && modelLoading && (
-              <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3">
-                <div className="h-9 w-9 animate-spin rounded-full border-2 border-white/15 border-t-cyan-300" />
-                <span className="text-xs text-[#8a8a93]">Downloading your model…</span>
+            {stage === "viewer" && modelLoading && (() => {
+              const mb = (b: number) => (b / 1048576).toFixed(1);
+              const pct = glbBytes.total > 0 ? Math.min(100, Math.round((glbBytes.loaded / glbBytes.total) * 100)) : null;
+              const stalled = clock - glbBytes.at > 30000;
+              return (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3">
+                  <div className="h-9 w-9 animate-spin rounded-full border-2 border-white/15 border-t-cyan-300" />
+                  <span className="text-xs text-[#c7c7cf]">
+                    {pct !== null ? `Downloading your model… ${pct}%` : "Downloading your model…"}
+                  </span>
+                  <div className="h-1.5 w-56 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full rounded-full bg-cyan-300 transition-[width] duration-300 ${pct === null ? "animate-pulse" : ""}`}
+                      style={{ width: `${pct ?? 100}%`, opacity: pct === null ? 0.35 : 1 }}
+                    />
+                  </div>
+                  <span className="text-[11px] text-[#8a8a93]">
+                    {glbBytes.total > 0
+                      ? `${mb(glbBytes.loaded)} of ${mb(glbBytes.total)} MB`
+                      : glbBytes.loaded > 0
+                        ? `${mb(glbBytes.loaded)} MB received`
+                        : "Waiting for the first bytes…"}
+                  </span>
+                  {stalled && (
+                    <div className="flex flex-col items-center gap-2">
+                      <span className="text-[11px] text-[#e0b36a]">
+                        No data for {Math.round((clock - glbBytes.at) / 1000)} s - the connection to the engine is slow or stuck.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={retryGlbDownload}
+                        className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#0a0a0a] hover:bg-white/90"
+                      >
+                        Retry download
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            {stage === "viewer" && !modelLoading && glbLoadError && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3">
+                <span className="text-xs text-[#e0b36a]">The model could not be downloaded: {glbLoadError}</span>
+                <button
+                  type="button"
+                  onClick={retryGlbDownload}
+                  className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#0a0a0a] hover:bg-white/90"
+                >
+                  Retry download
+                </button>
               </div>
             )}
 
